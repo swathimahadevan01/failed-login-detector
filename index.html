@@ -1,0 +1,65 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{margin:0}</style>
+<title>Failed Login Detector</title>
+<style>
+/* layout: single column: controls, counts, alerts, IP bars */
+:root{--bg:#f3f6f8;--card:#fff;--fg:#14222e;--mute:#566877;--line:#d3dde4;--acc:#0b6e8a;--hi:#b3261e;--med:#8a5a00}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f171e;--card:#17232d;--fg:#e5eef4;--mute:#9db0be;--line:#2b3c49;--acc:#5cc4df;--hi:#ff8a80;--med:#f0bd57;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f171e;--card:#17232d;--fg:#e5eef4;--mute:#9db0be;--line:#2b3c49;--acc:#5cc4df;--hi:#ff8a80;--med:#f0bd57;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif}
+main{max-width:900px;margin:auto;padding-block:24px;padding-left:16px;padding-right:16px;display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+h1,h2{margin:0}h2{font-size:1.1rem}p{margin:0;color:var(--mute)}
+section{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:16px;display:grid;gap:10px;min-width:0}
+.row{display:flex;flex-wrap:wrap;gap:16px}label{display:grid;gap:4px}input[type=number]{width:7em}
+button{background:var(--acc);color:var(--card);border:0;border-radius:4px;padding:8px 14px;font:inherit;cursor:pointer}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:7px 10px 7px 0;border-bottom:1px solid var(--line);vertical-align:top}
+.High{color:var(--hi);font-weight:700}.Medium{color:var(--med);font-weight:700}
+.bar{display:grid;grid-template-columns:9.5em 1fr 2.5em;gap:8px;align-items:center;font-family:ui-monospace,monospace;font-size:13px}.bar i{display:block;height:14px;background:var(--acc)}
+textarea{width:100%;box-sizing:border-box;height:110px;font:12px ui-monospace,monospace;background:var(--bg);color:var(--fg);border:1px solid var(--line)}
+</style>
+<main>
+<header><h1>Failed Login Detector</h1><p>Finds suspicious activity in Linux SSH logs. Files are read in your browser. The log loaded at start is made-up sample data.</p></header>
+<section>
+<label>Choose a log file<input type="file" id="file" accept=".log,.txt"></label>
+<label>Or paste log lines<textarea id="log"></textarea></label>
+<div class="row"><label>Failures for an alert<input type="number" id="th" min="2" value="5"></label>
+<label>Time window (minutes)<input type="number" id="win" min="1" value="5"></label>
+<label>Usernames for an alert<input type="number" id="ul" min="2" value="4"></label></div>
+</section>
+<section><div class="row" id="counts"></div></section>
+<section><h2>Alerts</h2><div class="scroll" id="alerts"></div><div><button id="copy">Copy report as CSV</button></div><textarea id="csv" hidden readonly></textarea></section>
+<section><h2>Top IPs by failed logins</h2><div id="bars"></div></section>
+</main>
+<script>
+const SAMPLE="Dec  1 09:00:10 server sshd[1000]: Accepted password for priya from 192.168.1.10 port 40000 ssh2\nDec  1 09:15:00 server sshd[1001]: Failed password for ravi from 192.168.1.11 port 40001 ssh2\nDec  1 09:15:20 server sshd[1002]: Accepted password for ravi from 192.168.1.11 port 40002 ssh2\nDec  1 10:02:00 server sshd[1003]: Failed password for root from 203.0.113.25 port 40003 ssh2\nDec  1 10:02:07 server sshd[1004]: Failed password for root from 203.0.113.25 port 40004 ssh2\nDec  1 10:02:14 server sshd[1005]: Failed password for root from 203.0.113.25 port 40005 ssh2\nDec  1 10:02:21 server sshd[1006]: Failed password for root from 203.0.113.25 port 40006 ssh2\nDec  1 10:02:28 server sshd[1007]: Failed password for root from 203.0.113.25 port 40007 ssh2\nDec  1 10:02:35 server sshd[1008]: Failed password for root from 203.0.113.25 port 40008 ssh2\nDec  1 10:02:42 server sshd[1009]: Failed password for root from 203.0.113.25 port 40009 ssh2\nDec  1 10:02:49 server sshd[1010]: Failed password for root from 203.0.113.25 port 40010 ssh2\nDec  1 11:30:00 server sshd[1011]: Failed password for invalid user admin from 198.51.100.7 port 40011 ssh2\nDec  1 11:30:09 server sshd[1012]: Failed password for invalid user test from 198.51.100.7 port 40012 ssh2\nDec  1 11:30:18 server sshd[1013]: Failed password for invalid user guest from 198.51.100.7 port 40013 ssh2\nDec  1 11:30:27 server sshd[1014]: Failed password for invalid user oracle from 198.51.100.7 port 40014 ssh2\nDec  1 11:30:36 server sshd[1015]: Failed password for invalid user ubuntu from 198.51.100.7 port 40015 ssh2\nDec  1 11:30:45 server sshd[1016]: Failed password for invalid user backup from 198.51.100.7 port 40016 ssh2\nDec  1 13:45:00 server sshd[1017]: Failed password for kumar from 203.0.113.99 port 40017 ssh2\nDec  1 13:45:08 server sshd[1018]: Failed password for kumar from 203.0.113.99 port 40018 ssh2\nDec  1 13:45:16 server sshd[1019]: Failed password for kumar from 203.0.113.99 port 40019 ssh2\nDec  1 13:45:24 server sshd[1020]: Failed password for kumar from 203.0.113.99 port 40020 ssh2\nDec  1 13:45:32 server sshd[1021]: Failed password for kumar from 203.0.113.99 port 40021 ssh2\nDec  1 13:45:40 server sshd[1022]: Failed password for kumar from 203.0.113.99 port 40022 ssh2\nDec  1 13:46:30 server sshd[1023]: Accepted password for kumar from 203.0.113.99 port 40023 ssh2\n";
+const RE=/^(\w{3})\s+(\d+)\s(\d\d):(\d\d):(\d\d)\s.*sshd\[\d+\]:\s(Failed|Accepted) \w+ for (?:invalid user )?(\S+) from (\S+)/;
+const M="Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+const parse=t=>t.split(/\r?\n/).map(l=>l.match(RE)).filter(m=>m&&M.includes(m[1])).map(m=>({t:Date.UTC(2024,M.indexOf(m[1]),+m[2],+m[3],+m[4],+m[5]),status:m[6],user:m[7],ip:m[8]})).sort((a,b)=>a.t-b.t);
+function detect(rows,th,min,ul){const out=[],w=min*60000,g=new Map;
+rows.forEach(r=>(g.get(r.ip)||g.set(r.ip,[]).get(r.ip)).push(r));
+for(const ip of [...g.keys()].sort()){const f=g.get(ip).filter(r=>r.status=="Failed");if(!f.length)continue;
+const add=(severity,rule,detail,action)=>out.push({severity,rule,ip,detail,action});
+let peak=0,s=0;f.forEach((r,i)=>{while(r.t-f[s].t>w)s++;peak=Math.max(peak,i-s+1)});
+if(peak>=th)add("Medium","Possible brute force",`${peak} failures within ${min} minutes`,"Block or rate-limit the IP");
+const u=new Set(f.map(r=>r.user)).size;
+if(u>=ul)add("Medium","Possible username guessing",`${u} different usernames tried`,"Block the IP and review the targeted accounts");
+for(const ok of g.get(ip).filter(r=>r.status=="Accepted")){const n=f.filter(r=>r.user==ok.user&&r.t>=ok.t-w&&r.t<=ok.t).length;
+if(n>=th)add("High","Login success after repeated failures",`user '${ok.user}' logged in after ${n} failures`,"Verify with the user, reset the password, end the session")}}
+return out.sort((a,b)=>(a.severity!="High")-(b.severity!="High"))}
+const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`);
+let report="";
+function run(){const rows=parse($("log").value),a=detect(rows,+$("th").value||5,+$("win").value||5,+$("ul").value||4),f=rows.filter(r=>r.status=="Failed");
+$("counts").innerHTML=`<b>${rows.length} login events</b><b>${f.length} failed logins</b><b>${a.length} alerts</b>`;
+const k=["severity","rule","ip","detail","action"];
+$("alerts").innerHTML=a.length?`<table><tr>${k.map(x=>`<th>${x}`).join("")}</tr>${a.map(r=>`<tr>${k.map(x=>`<td class="${x=="severity"?r[x]:""}">${esc(r[x])}`).join("")}</tr>`).join("")}</table>`:`<p>${rows.length?"No alerts with these settings.":"No SSH login lines found. Paste or choose a Linux auth log."}</p>`;
+const q=v=>{v=String(v);if(/^[=+\-@]/.test(v))v="'"+v;return `"${v.replace(/"/g,'""')}"`};
+report=[k.join(","),...a.map(r=>k.map(x=>q(r[x])).join(","))].join("\n");$("csv").hidden=true;
+const c={};f.forEach(r=>c[r.ip]=(c[r.ip]||0)+1);const top=Object.entries(c).sort((x,y)=>y[1]-x[1]).slice(0,10);
+$("bars").innerHTML=top.map(([ip,n])=>`<div class="bar"><span>${esc(ip)}</span><span><i style="width:${n/top[0][1]*100}%"></i></span><span>${n}</span></div>`).join("")||"<p>No failed logins.</p>"}
+$("log").value=SAMPLE;["log","th","win","ul"].forEach(i=>$(i).addEventListener("input",run));
+$("file").onchange=async e=>{const f=e.target.files[0];if(f){$("log").value=await f.text();run()}};
+$("copy").onclick=()=>{const show=()=>{$("csv").hidden=false;$("csv").value=report;$("csv").select()};navigator.clipboard?navigator.clipboard.writeText(report).then(()=>$("copy").textContent="Copied",show):show()};
+run();
+</script>
